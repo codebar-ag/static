@@ -1,6 +1,10 @@
 # static
 
-[![tests](https://github.com/codebar-ag/static/actions/workflows/tests.yml/badge.svg)](https://github.com/codebar-ag/static/actions/workflows/tests.yml)
+[![GitHub-Tests](https://github.com/codebar-ag/static/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/codebar-ag/static/actions/workflows/tests.yml)
+[![Last Commit](https://img.shields.io/github/last-commit/codebar-ag/static/main?style=flat-square)](https://github.com/codebar-ag/static/commits/main)
+[![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Alpine.js v3](https://img.shields.io/badge/Alpine.js-v3-77C1D2?style=flat-square&logo=alpinedotjs&logoColor=white)](https://alpinejs.dev)
+[![Tested in Chromium, Firefox and WebKit](https://img.shields.io/badge/tested_in-Chromium_%7C_Firefox_%7C_WebKit-500472?style=flat-square)](https://playwright.dev)
 
 A small static test page that shows your public IP address, woven into flowing ribbons.
 

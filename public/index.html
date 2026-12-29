@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Your IP address | codebar</title>
-    <meta name="description" content="Shows your current public IP address, drawn as flowing ribbons.">
+    <meta name="description" content="Shows your current public IP address, woven into flowing ribbons.">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#ffffff">
     <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -23,33 +23,26 @@
             --font-sans: "Alan Sans", ui-sans-serif, system-ui, sans-serif;
             --color-ink: #09090b;
             --color-brand: #500472;
-            --color-magenta: rgb(192 38 211);
-            --color-azure: rgb(37 99 235);
             --ease-out-strong: cubic-bezier(.16, 1, .3, 1);
-            --animate-strip: strip 1.4s var(--ease-out-strong) .15s both;
-            --animate-rise: rise .9s var(--ease-out-strong) both;
-
-            @keyframes strip {
-                from { transform: skewX(-12deg) scaleX(0); }
-                to { transform: skewX(-12deg) scaleX(1); }
-            }
-            @keyframes rise {
-                from { opacity: 0; transform: translateY(1rem); }
-            }
         }
 
-        @layer components {
-            /* The widest IPv4 address is about 8.4em, so it always fits on one line. */
-            .ip-v4 { --gutter: 2.5rem; font-size: min(calc((100vw - var(--gutter)) / 8.6), 11rem); }
-            @media (width >= 40rem) { .ip-v4 { --gutter: 6rem; } }
-            .ip-v6 { font-size: clamp(1.5rem, 4.1vw, 4.25rem); }
-            .strip { transform: skewX(-12deg); }
+        @custom-variant short (@media (height < 30rem));
 
-            /* One rolling digit. The hidden character sets the width, the reel moves behind it. */
-            .digit { position: relative; display: inline-block; height: 1.15em; overflow: clip; overflow-clip-margin: .02em; }
-            .digit > i { visibility: hidden; font-style: normal; }
-            .reel { position: absolute; inset: 0 -1em auto; text-align: center; transition: transform 1.8s var(--ease-out-strong); }
-            .reel > b { display: block; height: 1.15em; font-weight: inherit; }
+        @layer components {
+            .focus-ring { @apply rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand; }
+
+            /* Keeps small text readable where threads pass behind it. */
+            .halo { text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px #fff, 0 0 16px #fff; }
+
+            /* Every character sits in a slot of fixed width, so changing its weight never moves its neighbours. */
+            .slot { display: inline-flex; justify-content: center; height: .88em; line-height: .88; }
+            .rise { display: block; animation: rise 1.3s var(--ease-out-strong) both; }
+            .glyph { display: block; will-change: transform; font-variation-settings: "wght" 680; }
+        }
+
+        @keyframes rise {
+            from { opacity: 0; transform: translateY(.42em) scale(.9); filter: blur(.09em); }
+            60% { filter: blur(0); }
         }
 
         [x-cloak] { display: none !important; }
@@ -59,85 +52,234 @@
         }
     </style>
 </head>
-<body class="bg-white font-sans text-ink antialiased">
-<div x-data="ipPage" @pointermove.window.passive="pointer($event)" @pointerleave.document="mouse.on = false" @click.window="ripple($event)" @resize.window="resize()"
-     class="relative isolate flex min-h-dvh flex-col overflow-hidden">
+<body class="bg-white font-sans text-ink antialiased selection:bg-brand/20">
+<div x-data="ipPage" x-ref="stage"
+     @pointermove.window.passive="pointer($event)" @pointerdown.window.passive="press($event)"
+     @pointerup.window.passive="release($event)" @pointercancel.window.passive="release($event)" @pointerleave.document="release()"
+     @resize.window="resize()" @copy.window="copy($event)"
+     class="relative isolate flex h-svh min-h-88 touch-pan-y flex-col overflow-hidden">
 
-    <canvas x-ref="canvas" aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 size-full"></canvas>
+    <!-- The same ribbons on two layers: what is turned away from you is drawn behind the digits, the rest in front. -->
+    <canvas x-ref="back" aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 size-full"></canvas>
+    <canvas x-ref="front" aria-hidden="true" class="pointer-events-none absolute inset-0 z-10 size-full"></canvas>
 
-    <header class="flex items-center justify-between px-5 pt-6 sm:px-12 sm:pt-9">
-        <a href="https://www.codebar.ch/" class="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
+    <header class="relative z-20 flex min-h-11 items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-12 sm:pt-8 short:pt-4">
+        <a href="https://www.codebar.ch/" class="focus-ring">
             <img src="assets/codebar-logo.svg" alt="codebar" width="565" height="120" class="h-7 w-auto sm:h-9">
         </a>
-        <div x-cloak x-show="found[4] && found[6]" class="flex gap-5 text-base font-medium">
+        <div x-cloak x-show="found[4] && found[6]" x-transition.opacity.duration.500ms class="relative grid grid-cols-2 text-base font-medium">
             <template x-for="v in [4, 6]" :key="v">
                 <button type="button" @click="show(v)" :aria-pressed="version === v" x-text="`IPv${v}`"
-                        class="cursor-pointer border-b-2 border-transparent py-1 text-ink/65 hover:text-ink aria-pressed:border-brand aria-pressed:text-brand focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"></button>
+                        class="halo focus-ring h-11 cursor-pointer px-3 text-ink/70 transition-colors duration-300 hover:text-ink aria-pressed:text-brand"></button>
             </template>
+            <span aria-hidden="true" class="absolute bottom-1.5 left-0 h-0.5 w-1/2 px-3 transition-transform duration-600 ease-out-strong" :class="version === 6 && 'translate-x-full'"><span class="block h-full bg-brand"></span></span>
         </div>
     </header>
 
-    <main class="px-5 pt-[8vh] pb-[48vh] sm:px-12">
-        <h1 class="animate-rise text-xl font-medium text-ink/65 sm:text-2xl">Your IP address</h1>
+    <main x-ref="main" class="flex min-h-0 flex-1 flex-col items-center justify-center px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-12">
+        <div class="max-w-full">
+            <h1 x-ref="label" class="halo relative z-20 pb-4 pl-[.1em] text-lg font-medium text-ink/70 sm:pb-6 sm:text-2xl">Your IP address</h1>
 
-        <div class="relative mt-3 w-fit max-w-full">
-            <div aria-hidden="true" class="strip absolute -left-12 -right-4 top-[42%] bottom-[8%] origin-left animate-strip bg-linear-to-r from-magenta/45 via-brand/45 to-azure/40 sm:-right-8"></div>
-
-            <div x-cloak x-show="state !== 'failed'" aria-hidden="true" :class="`ip-v${version}`"
-                 class="relative flex flex-wrap font-bold leading-[1.15] tracking-tight tabular-nums">
-                <template x-for="group in groups" :key="group.key">
-                    <span class="flex transition-opacity duration-300" :class="active !== null && active !== group.index && 'opacity-25'"
-                          @pointerenter="active = group.index" @pointerleave="active = null">
-                        <template x-for="digit in group.digits" :key="digit.key">
-                            <span class="digit"><i x-text="digit.char"></i>
-                                <span class="reel" :style="reel(digit)">
-                                    <template x-for="n in base * 2" :key="n"><b x-text="((n - 1) % base).toString(base)"></b></template>
-                                </span>
-                            </span>
+            <div x-ref="address" x-cloak x-show="state === 'ready'" aria-hidden="true" class="w-fit cursor-default select-all selection:bg-transparent" :style="`font-size: ${fontSize}px`">
+                <template x-for="row in rows" :key="row.key">
+                    <div class="flex">
+                        <template x-for="c in row.chars" :key="c.order">
+                            <span class="slot" :style="`width: ${c.width}em`" :data-group="c.group"><span class="rise" :style="`animation-delay: ${c.order * stagger}ms`"><span class="glyph" x-text="c.char"></span></span></span>
                         </template>
-                        <span x-show="group.index < groups.length - 1" x-text="version === 4 ? '.' : ':'"></span>
-                    </span>
+                    </div>
                 </template>
             </div>
-            <p x-cloak x-show="state === 'failed'" class="ip-v4 relative font-bold leading-[1.15] tracking-tight">Not found</p>
-        </div>
 
-        <p role="status" class="sr-only">
-            <span x-show="state === 'ready'">Your IP address is <span x-text="ip"></span></span>
-        </p>
-
-        <div x-cloak x-show="state === 'failed'" class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <button type="button" @click="load()"
-                    class="min-w-40 cursor-pointer rounded-md bg-brand px-6 py-3 text-base font-semibold text-white transition duration-200 hover:bg-ink active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">Try again</button>
-            <p class="max-w-md text-base text-balance text-ink/70">The lookup at ipify.org did not answer. Check your connection, or allow it in your ad blocker.</p>
+            <div x-cloak x-show="state === 'failed'" class="relative z-20">
+                <p class="text-6xl font-bold tracking-tight sm:text-8xl">Not found</p>
+                <div class="mt-12 flex flex-wrap items-center gap-x-6 gap-y-4">
+                    <button type="button" @click="load()" class="focus-ring min-w-36 cursor-pointer rounded-md! bg-brand px-6 py-3 text-base font-semibold text-white transition duration-200 hover:bg-ink active:scale-97">Try again</button>
+                    <p class="halo max-w-md text-base text-balance text-ink/80">The lookup at ipify.org did not answer. Check your connection, or allow it in your ad blocker.</p>
+                </div>
+            </div>
         </div>
+        <p role="status" class="sr-only" x-text="state === 'ready' ? `Your IP address is ${ip}` : ''"></p>
     </main>
 </div>
 
 <script>
+    /* ---------- ribbons on the GPU ---------- */
+
+    const MAX = 8; // ribbons: four for IPv4, eight for IPv6
+
+    const VERTEX = `#version 300 es
+    precision highp float;
+    uniform vec2 uSpace;      // length along the ribbons, size across them (CSS pixels)
+    uniform vec4 uField;      // centre across, amplitude, openness, time
+    uniform vec4 uMouse;      // along, across, pull, reach
+    uniform vec3 uRipples[4]; // along, across, age
+    uniform vec4 uShape[${MAX}]; // phase, waves, swing, twist
+    uniform vec4 uLook[${MAX}];  // drift, offset, glow, opacity
+    uniform vec3 uFrom[${MAX}], uTo[${MAX}];
+    uniform float uFlip, uLines, uSegments, uReveal, uFront, uPixel;
+    out vec4 vColor;
+    out float vEdge, vHalf;
+    const float TAU = 6.2831853;
+
+    // Returns along, across and depth for one point of one thread.
+    vec3 thread(float s, float k, int r) {
+        vec4 a = uShape[r], b = uLook[r];
+        float u = s / max(uSpace.x, 700.) * TAU, d = b.x;
+        float wave = sin(u * a.y + a.x + d * 2.2) * .62 + sin(u * a.y * 1.9 - a.x + d * 3.1) * .24;
+        float angle = u * a.w + a.x * 1.3 + d * 2.6;
+        float open = uField.z;
+
+        // Closed, the threads are taut strings that hum. Open, they swing and twist as ribbons.
+        float taut = k * 9. + b.y * 130. + sin(s * .021 + a.x) * sin(uField.w * 15. + a.x * 3.) * 2.5;
+        float full = uField.y * (b.y * 2. + a.z * wave + .44 * k * cos(angle));
+        float c = uField.x + mix(taut, full, open);
+        float z = k * sin(angle) * clamp(open, 0., 1.);
+
+        float near = exp(-pow((s - uMouse.x) / uMouse.w, 2.)) * uMouse.z;
+        c += (uMouse.y - c) * near * .42;
+        c += k * near * 16.;
+        for (int i = 0; i < 4; i++) {
+            float age = uRipples[i].z, dist = length(vec2(s, c) - uRipples[i].xy), e = dist - age * 850.;
+            c += sin(e / 36.) * 34. * exp(-pow(e / 105., 2.)) * max(0., 1. - age / 2.2);
+        }
+        return vec3(s + k * 26. * open, c, z);
+    }
+
+    void main() {
+        int r = gl_InstanceID / int(uLines);
+        float k = float(gl_InstanceID % int(uLines)) / (uLines - 1.) * 2. - 1.;
+        float s = mix(-80., uSpace.x + 80., float(gl_VertexID / 2) / uSegments);
+        float side = float(gl_VertexID % 2) * 2. - 1.;
+
+        vec3 p = thread(s, k, r), q = thread(s + 2., k, r);
+        vec2 normal = normalize(vec2(p.y - q.y, q.x - p.x));
+
+        float t = clamp(s / uSpace.x, 0., 1.);
+        float hot = exp(-pow(length(p.xy - uMouse.xy) / (uMouse.w * .8), 2.)) * uMouse.z;
+        float front = smoothstep(-.05, .45, p.z);
+        float half_ = .5 + .22 * p.z + .3 * hot;
+
+        // Facing threads catch the light, which also keeps them visible on the black digits.
+        vec3 color = mix(uFrom[r], uTo[r], t);
+        color = mix(color, mix(vec3(.80, .20, .93), vec3(.25, .48, 1.), t), front * .8);
+
+        float alpha = (.24 + pow(abs(k), 3.) * .46 + .2 * hot + front * .1) * uLook[r].z * uLook[r].w;
+        alpha *= 1. - smoothstep(uReveal - .12, uReveal, abs(t - .5) * 1.7);
+        alpha *= uFront > .5 ? front : 1. - front;
+
+        float pad = half_ + uPixel;
+        vEdge = side * pad;
+        vHalf = half_;
+        vColor = vec4(color, min(alpha, 1.));
+        vec2 at = p.xy + normal * side * pad;
+        if (uFlip > .5) at = at.yx;
+        vec2 size = uFlip > .5 ? uSpace.yx : uSpace;
+        gl_Position = vec4(at.x / size.x * 2. - 1., 1. - at.y / size.y * 2., 0., 1.);
+    }`;
+
+    const FRAGMENT = `#version 300 es
+    precision highp float;
+    uniform float uPixel;
+    in vec4 vColor;
+    in float vEdge, vHalf;
+    out vec4 result;
+    void main() {
+        float a = vColor.a * (1. - smoothstep(vHalf - uPixel * .5, vHalf + uPixel * .5, abs(vEdge)));
+        result = vec4(vColor.rgb * a, a);
+    }`;
+
+    function createLayer(canvas, front) {
+        const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true });
+        if (!gl) return null;
+        let program, at;
+
+        const setup = () => {
+            program = gl.createProgram();
+            [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]].forEach(([type, source]) => {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                gl.attachShader(program, shader);
+            });
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                if (!gl.isContextLost()) console.error(gl.getProgramInfoLog(program), ...gl.getAttachedShaders(program).map((s) => gl.getShaderInfoLog(s)));
+                return;
+            }
+            gl.useProgram(program);
+            gl.bindVertexArray(gl.createVertexArray());
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            at = {};
+            for (const name of ['uSpace', 'uField', 'uMouse', 'uRipples', 'uShape', 'uLook', 'uFrom', 'uTo', 'uFlip', 'uLines', 'uSegments', 'uReveal', 'uFront', 'uPixel']) {
+                at[name] = gl.getUniformLocation(program, name);
+            }
+        };
+        setup();
+        canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); at = null; });
+        canvas.addEventListener('webglcontextrestored', setup);
+
+        return (f) => {
+            if (!at) return;
+            const w = Math.round(f.width * f.ratio), h = Math.round(f.height * f.ratio);
+            if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+            gl.viewport(0, 0, w, h);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.uniform2fv(at.uSpace, f.space);
+            gl.uniform4fv(at.uField, f.field);
+            gl.uniform4fv(at.uMouse, f.mouse);
+            gl.uniform3fv(at.uRipples, f.ripples);
+            gl.uniform4fv(at.uShape, f.shape);
+            gl.uniform4fv(at.uLook, f.look);
+            gl.uniform3fv(at.uFrom, f.from);
+            gl.uniform3fv(at.uTo, f.to);
+            gl.uniform1f(at.uFlip, f.flip ? 1 : 0);
+            gl.uniform1f(at.uLines, f.lines);
+            gl.uniform1f(at.uSegments, f.segments);
+            gl.uniform1f(at.uReveal, f.reveal);
+            gl.uniform1f(at.uFront, front ? 1 : 0);
+            gl.uniform1f(at.uPixel, 1 / f.ratio);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (f.segments + 1) * 2, f.lines * f.count);
+        };
+    }
+
+    /* ---------- page ---------- */
+
     document.addEventListener('alpine:init', () => Alpine.data('ipPage', () => {
         const calm = matchMedia('(prefers-reduced-motion: reduce)');
-        const LINES = innerWidth < 640 ? 22 : 34;
+        const WEIGHT = 680, HEAVY = 900, ROW = .88;
+        const MAGENTA = [.753, .149, .827], PURPLE = [.314, .016, .447], AZURE = [.145, .388, .922];
+        const PAIRS = [[MAGENTA, PURPLE], [PURPLE, MAGENTA], [AZURE, PURPLE], [MAGENTA, AZURE]];
+        const pen = document.createElement('canvas').getContext('2d');
 
-        // Drawing state stays outside Alpine's reactivity: it changes on every frame.
-        let ctx, width = 0, height = 0, ribbons = [], ripples = [], born = 0;
-        const eased = { x: 0, y: 0, pull: 0 };
+        // Everything that changes per frame stays outside Alpine's reactivity.
+        let layers = [], glyphs = [], ripples = [], last = 0, clock = 0, reveal = 0, slow = 0, quality = 1, active = null, middle = null, fontPx = 0;
+        const box = { width: 0, height: 0 };
+        const open = { value: 0, speed: 0, target: 0 };
+        const pointer = { x: 0, y: 0, on: false };
+        const cursor = { x: 0, y: 0, vx: 0, vy: 0, pull: 0, placed: false };
+        const ribbons = Array.from({ length: MAX }, (_, i) => ({
+            now: { phase: i * 1.7, waves: 1, swing: .6, twist: 1.4, offset: (i % 4 / 3 - .5) * .3, opacity: i < 4 ? 1 : 0 },
+            goal: null, speed: (i % 2 ? -1 : 1) * .16, drift: 0, glow: 1,
+        }));
+        const flat = (list) => new Float32Array(list.flat());
 
         return {
             state: 'loading', // loading, ready, failed
             version: 4,
-            ip: '0.0.0.0',
+            ip: '',
             found: {},
-            groups: [],
-            rolled: false,
-            active: null,
-            mouse: { x: 0, y: 0, on: false },
+            rows: [],
+            perRow: 0,
+            fontSize: 16,
 
-            get base() { return this.version === 4 ? 10 : 16; },
+            get stagger() { return this.version === 4 ? 45 : 22; },
+
             init() {
-                this.setGroups();
-                ctx = this.$refs.canvas.getContext('2d');
+                layers = [createLayer(this.$refs.back, false), createLayer(this.$refs.front, true)].filter(Boolean);
                 this.resize();
+                calm.addEventListener('change', () => this.wake());
+                this.wake();
                 this.load();
             },
 
@@ -145,10 +287,12 @@
 
             async load() {
                 this.state = 'loading';
+                const font = document.fonts.load(`${WEIGHT} 100px "Alan Sans"`).catch(() => {});
                 const lookup = async (host) => {
                     const response = await fetch(`https://${host}/?format=json`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     const { ip } = await response.json();
+                    await font; // the layout is measured with it
                     this.found[ip.includes(':') ? 6 : 4] = ip;
                 };
                 // IPv4 is shown as soon as it arrives. IPv6 only takes over if there is no IPv4.
@@ -159,21 +303,12 @@
 
             show(version) {
                 const ip = this.found[version];
-                if (!ip || ip === this.ip) return;
-                Object.assign(this, { version, ip, state: 'ready', rolled: false, active: null });
-                this.setGroups();
+                if (!ip || (ip === this.ip && this.state === 'ready')) return;
+                Object.assign(this, { version, ip, state: 'ready' });
+                document.title = `${ip} | codebar`;
+                active = null;
                 this.weave();
-                // Let the reels render at zero first, then roll them.
-                this.$nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => { this.rolled = true; })));
-            },
-
-            setGroups() {
-                let order = 0;
-                this.groups = this.split(this.ip).map((text, index) => ({
-                    index,
-                    key: `${this.ip}-${index}`,
-                    digits: [...text].map((char, i) => ({ char, key: i, order: order++ })),
-                }));
+                this.arrange(true);
             },
 
             // Also expands a shortened IPv6 address such as "2a02::1" to its eight groups.
@@ -183,118 +318,189 @@
                 return b ? [...a, ...Array(8 - a.length - b.length).fill('0'), ...b] : a;
             },
 
-            reel({ char, order }) {
-                const row = this.rolled ? this.base + parseInt(char, this.base) : 0;
-                return `transform: translateY(${-row * 1.15}em); transition-delay: ${order * (this.version === 4 ? 70 : 25)}ms`;
+            // Breaks the address into rows for the screen's shape, then sizes it to fill the space.
+            arrange(fresh = false) {
+                if (this.state !== 'ready') return;
+                const shape = box.width / box.height;
+                const perRow = this.version === 6 ? (shape < 1.05 ? 2 : 4) : (shape < .7 ? 1 : shape < 1.05 ? 2 : 4);
+
+                if (fresh || perRow !== this.perRow) {
+                    pen.font = `${WEIGHT} 100px "Alan Sans", system-ui, sans-serif`;
+                    const groups = this.split(this.ip), mark = this.version === 4 ? '.' : ':', rows = [];
+                    let order = 0;
+                    groups.forEach((text, group) => {
+                        if (group % perRow === 0) rows.push({ key: `${this.ip}/${perRow}/${group}`, chars: [] });
+                        [...text, ...(group < groups.length - 1 ? [mark] : [])].forEach((char) => {
+                            rows.at(-1).chars.push({ char, group, order: order++, width: pen.measureText(char).width / 100 });
+                        });
+                    });
+                    Object.assign(this, { rows, perRow });
+                }
+
+                const style = getComputedStyle(this.$refs.main);
+                const wide = box.width - parseFloat(style.paddingLeft) * 2;
+                const high = this.$refs.main.clientHeight - parseFloat(style.paddingBottom) - this.$refs.label.offsetHeight - Math.min(72, box.height * .07);
+                const widest = Math.max(...this.rows.map((row) => row.chars.reduce((sum, c) => sum + c.width, 0)));
+                this.fontSize = Math.floor(Math.min(wide / (widest + .04), high / (this.rows.length * ROW)));
+                this.$nextTick(() => this.measure());
             },
 
-            /* ---------- ribbons ---------- */
-
-            pointer(event) {
-                this.mouse = { x: event.clientX, y: event.clientY + scrollY, on: true };
+            // Slots never move or animate, so their positions can be cached between layouts.
+            measure() {
+                const area = this.$refs.address.getBoundingClientRect(), stage = this.$refs.stage.getBoundingClientRect();
+                fontPx = this.fontSize;
+                middle = { x: area.left - stage.left + area.width / 2, y: area.top - stage.top + area.height / 2 };
+                glyphs = [...this.$refs.address.querySelectorAll('.slot')].map((slot) => {
+                    const r = slot.getBoundingClientRect();
+                    return { el: slot.querySelector('.glyph'), group: Number(slot.dataset.group), x: r.left - stage.left + r.width / 2, y: r.top - stage.top + r.height / 2, heat: 0, shown: -1 };
+                });
+                this.wake();
             },
 
-            ripple(event) {
-                if (!event.detail) return; // keyboard "clicks" have no position
-                ripples.push({ x: event.clientX, at: performance.now() });
+            // The digits sit in separate slots, so copying a selection would add line breaks.
+            copy(event) {
+                const selection = getSelection();
+                if (selection.isCollapsed || !this.$refs.address.contains(selection.anchorNode)) return;
+                event.clipboardData.setData('text/plain', this.ip);
+                event.preventDefault();
+            },
+
+            /* ---------- motion ---------- */
+
+            // Every group of the address sets the shape of one ribbon.
+            weave() {
+                const groups = this.split(this.ip), v4 = this.version === 4;
+                ribbons.forEach((ribbon, i) => {
+                    if (i >= groups.length) { ribbon.goal = { ...ribbon.now, opacity: 0 }; return; }
+                    const value = parseInt(groups[i], v4 ? 10 : 16) / (v4 ? 255 : 65535);
+                    ribbon.speed = (i % 2 ? -1 : 1) * (.13 + ((value * 5.1) % 1) * .1);
+                    ribbon.goal = {
+                        phase: i * 1.7 + value * 6.28,
+                        waves: .65 + ((value * 7.3) % 1) * .75,
+                        swing: .5 + value * .5,
+                        twist: 1 + ((value * 13.7) % 1) * 1.1,
+                        offset: (i / (groups.length - 1) - .5) * .3,
+                        opacity: v4 ? 1 : .62,
+                    };
+                });
+                open.target = 1;
+                if (open.value > .5) open.speed = -3.4; // switching: gather, then burst open again
             },
 
             resize() {
-                const canvas = this.$refs.canvas, ratio = Math.min(devicePixelRatio || 1, 2);
-                width = canvas.clientWidth;
-                height = canvas.clientHeight;
-                canvas.width = width * ratio;
-                canvas.height = height * ratio;
-                ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-                if (ribbons.length) this.weave(false);
+                const stage = this.$refs.stage;
+                box.width = stage.clientWidth;
+                box.height = stage.clientHeight;
+                middle = null;
+                this.arrange();
+                this.wake();
             },
 
-            // Turns each group of the address into the shape of one ribbon.
-            weave(restart = true) {
-                const colors = [['192 38 211', '80 4 114'], ['80 4 114', '192 38 211'], ['37 99 235', '80 4 114'], ['192 38 211', '37 99 235']];
-                const values = this.split(this.ip).map((text) => parseInt(text, this.base) / (this.version === 4 ? 255 : 65535));
-                ribbons = values.map((value, i) => {
-                    const [from, to] = colors[i % 4];
-                    const stroke = ctx.createLinearGradient(0, 0, width, 0);
-                    stroke.addColorStop(0, `rgb(${from})`);
-                    stroke.addColorStop(1, `rgb(${to})`);
-                    return {
-                        stroke,
-                        glow: 1,
-                        phase: value * 40 + i * 1.7,
-                        waves: .7 + ((value * 7.3) % 1) * .9,
-                        swing: .45 + value * .55,
-                        twist: 1.1 + ((value * 13.7) % 1) * 1.3,
-                        speed: (i % 2 ? -1 : 1) * (.16 + ((value * 5.1) % 1) * .14),
-                        offset: (i / (values.length - 1) - .5) * .16,
-                    };
-                });
-                if (restart) born = performance.now();
+            pointer(event) {
+                const r = this.$refs.stage.getBoundingClientRect();
+                Object.assign(pointer, { x: event.clientX - r.left, y: event.clientY - r.top, on: true });
+                const group = event.target.closest?.('[data-group]')?.dataset.group;
+                active = group === undefined ? null : Number(group);
+            },
+
+            press(event) {
+                this.pointer(event);
+                ripples = [{ x: pointer.x, y: pointer.y, age: 0 }, ...ripples].slice(0, 4);
+            },
+
+            release(event) {
+                if (event && event.pointerType === 'mouse') return; // a mouse stays on the page after a click
+                pointer.on = false;
+                active = null;
+            },
+
+            wake() {
                 cancelAnimationFrame(this.frame);
-                this.draw(performance.now());
+                this.frame = requestAnimationFrame((now) => { last = now; this.tick(now); });
             },
 
-            draw(now) {
-                const still = calm.matches;
-                const time = still ? 4 : now / 1000;
-                const age = still ? 1 : Math.min(1, (now - born) / 2600);
-                const reveal = 1 - Math.pow(1 - age, 3);
-                const middle = height * .755, size = Math.min(height * .2, 230);
-                const step = Math.max(10, width / 90);
-                const lines = ribbons.length > 4 ? Math.round(LINES * .6) : LINES;
+            tick(now) {
+                const still = calm.matches, raw = (now - last) / 1000, dt = Math.min(raw, .04);
+                last = now;
+                clock += still ? 0 : dt;
+                const ease = (rate) => (still ? 1 : 1 - Math.exp(-dt * rate));
 
-                eased.x += (this.mouse.x - eased.x) * .08;
-                eased.y += (this.mouse.y - eased.y) * .08;
-                eased.pull += ((this.mouse.on ? 1 : 0) - eased.pull) * .05;
-                ripples = ripples.filter((r) => now - r.at < 2400);
+                // Slower devices get fewer pixels instead of fewer frames.
+                slow = raw < .2 ? slow * .97 + raw * .03 : slow;
+                if (clock > 3 && slow > .021 && quality > .5) { quality -= .25; slow = .016; }
 
-                ctx.clearRect(0, 0, width, height);
-                ctx.save();
-                ctx.beginPath();
-                ctx.rect(0, 0, width * reveal, height);
-                ctx.clip();
-                ctx.lineWidth = 1.1;
+                // Without a pointer, a slow invisible one keeps the page alive. This is what phones show.
+                const centre = middle ?? { x: box.width / 2, y: box.height / 2 };
+                const aim = pointer.on ? pointer : {
+                    x: centre.x + Math.sin(clock * .43) * box.width * .36,
+                    y: centre.y + Math.sin(clock * .71 + 1) * box.height * .2,
+                };
+                if (!cursor.placed) Object.assign(cursor, { x: aim.x, y: aim.y, placed: true });
+                const steps = 4, h = dt / steps;
+                for (let i = 0; i < steps && !still; i++) {
+                    cursor.vx += ((aim.x - cursor.x) * 95 - cursor.vx * 15) * h;
+                    cursor.vy += ((aim.y - cursor.y) * 95 - cursor.vy * 15) * h;
+                    cursor.x += cursor.vx * h;
+                    cursor.y += cursor.vy * h;
+                    open.speed += ((open.target - open.value) * 26 - open.speed * 6.4) * h;
+                    open.value += open.speed * h;
+                }
+                if (still) open.value = open.target;
+                const pull = still ? 0 : (pointer.on ? 1 : .5) * open.target;
+                cursor.pull += (pull - cursor.pull) * ease(3.5);
+                reveal += (1.05 - reveal) * ease(1.9);
+                ripples = ripples.filter((r) => (r.age += dt) < 2.2);
 
-                ribbons.forEach((r, index) => {
-                    const target = this.active === null ? 1 : (this.active === index ? 1.9 : .16);
-                    r.glow += (target - r.glow) * (still ? 1 : .08);
-                    ctx.strokeStyle = r.stroke;
+                this.paintRibbons(centre, ease, still ? 0 : dt);
+                this.paintDigits(ease, still);
+                if (!still) this.frame = requestAnimationFrame((t) => this.tick(t));
+            },
 
-                    // The centre and half-width are shared by all lines of a ribbon.
-                    const points = [];
-                    for (let x = -60; x <= width + 60; x += step) { // run past both edges, so no ends show
-                        const u = x / Math.max(width, 700), t = time * r.speed;
-                        let y = middle + size * (r.offset * 2 + r.swing * (
-                            Math.sin(u * 6.28 * r.waves + r.phase + t * 2.2) * .62 +
-                            Math.sin(u * 6.28 * r.waves * 1.9 - r.phase + t * 3.1) * .24));
-                        let half = size * .42 * Math.cos(u * 6.28 * r.twist + r.phase * 1.3 + t * 2.6);
-
-                        const near = Math.exp(-(((x - eased.x) / 190) ** 2)) * eased.pull;
-                        y += (Math.max(eased.y, middle - size) - y) * near * .3;
-                        half *= 1 + near * .7;
-                        ripples.forEach((p) => {
-                            const s = (now - p.at) / 1000, d = Math.abs(x - p.x) - s * 620;
-                            y += Math.sin(d / 38) * 34 * Math.exp(-((d / 120) ** 2)) * (1 - s / 2.4);
-                        });
-                        points.push([x, y, half]);
-                    }
-
-                    for (let l = 0; l < lines; l++) {
-                        const k = (l / (lines - 1)) * 2 - 1;
-                        ctx.globalAlpha = Math.min(1, (.2 + Math.abs(k) ** 3 * .45) * r.glow);
-                        ctx.beginPath();
-                        points.forEach(([x, y, half], i) => {
-                            const px = x + k * 26, py = y + k * half;
-                            if (!i) return ctx.moveTo(px, py);
-                            const [bx, by, bh] = points[i - 1];
-                            const qx = bx + k * 26, qy = by + k * bh;
-                            ctx.quadraticCurveTo(qx, qy, (qx + px) / 2, (qy + py) / 2);
-                        });
-                        ctx.stroke();
-                    }
+            paintRibbons(centre, ease, dt) {
+                let count = 0;
+                ribbons.forEach((ribbon, i) => {
+                    if (ribbon.goal) for (const key in ribbon.goal) ribbon.now[key] += (ribbon.goal[key] - ribbon.now[key]) * ease(2.6);
+                    ribbon.drift += ribbon.speed * dt;
+                    ribbon.glow += ((this.state === 'failed' ? .3 : active === null ? 1 : active === i ? 1.7 : .22) - ribbon.glow) * ease(6);
+                    if (ribbon.now.opacity > .01) count = i + 1;
                 });
-                ctx.restore();
-                if (!still) this.frame = requestAnimationFrame((t) => this.draw(t));
+
+                // On tall screens the ribbons run from top to bottom, through the stacked digits.
+                const flip = box.width < box.height * .85;
+                const turn = (x, y) => (flip ? [y, x] : [x, y]);
+                const space = turn(box.width, box.height);
+                const small = Math.min(box.width, box.height) < 600;
+                const frame = {
+                    ...box, flip, count, space, reveal,
+                    ratio: Math.max(1, Math.min(devicePixelRatio || 1, 2) * quality),
+                    field: [turn(centre.x, centre.y)[1], Math.min(space[1] * (flip ? .36 : .33), 340), open.value, clock],
+                    mouse: [...turn(cursor.x, cursor.y), cursor.pull, Math.max(110, Math.min(space[0] * .15, 230))],
+                    ripples: flat(Array.from({ length: 4 }, (_, i) => (ripples[i] ? [...turn(ripples[i].x, ripples[i].y), ripples[i].age] : [0, 0, 9]))),
+                    shape: flat(ribbons.map(({ now }) => [now.phase, now.waves, now.swing, now.twist])),
+                    look: flat(ribbons.map((r) => [r.drift, r.now.offset, r.glow, r.now.opacity])),
+                    from: flat(ribbons.map((_, i) => PAIRS[i % 4][0])),
+                    to: flat(ribbons.map((_, i) => PAIRS[i % 4][1])),
+                    lines: small ? 26 : 38,
+                    segments: Math.round(Math.max(90, Math.min(space[0] / 7, 260))),
+                };
+                layers.forEach((paint) => paint(frame));
+            },
+
+            // Digits grow heavier and lift near the cursor, and hop when a ripple passes.
+            paintDigits(ease, still) {
+                const reach = Math.max(fontPx * .85, 70);
+                glyphs.forEach((g) => {
+                    let heat = Math.exp(-((Math.hypot(g.x - cursor.x, g.y - cursor.y) / reach) ** 2)) * cursor.pull;
+                    ripples.forEach((r) => {
+                        const edge = Math.hypot(g.x - r.x, g.y - r.y) - r.age * 850;
+                        heat += Math.exp(-((edge / 110) ** 2)) * (1 - r.age / 2.2) * .9;
+                    });
+                    g.heat += ((still ? 0 : Math.min(heat, 1.3)) - g.heat) * ease(14);
+                    if (Math.abs(g.heat - g.shown) < .004) return;
+                    g.shown = g.heat;
+                    g.el.style.fontVariationSettings = `"wght" ${(WEIGHT + (HEAVY - WEIGHT) * Math.min(g.heat, 1)).toFixed(0)}`;
+                    g.el.style.transform = `translate3d(0, ${(-g.heat * .06).toFixed(4)}em, 0) scale(${(1 + g.heat * .07).toFixed(4)})`;
+                });
             },
         };
     }));

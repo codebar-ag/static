@@ -103,14 +103,13 @@
         </div>
 
         <p role="status" class="sr-only">
-            <span x-show="state === 'ready'">Your IP address is <span x-ref="plain" x-text="ip"></span></span>
+            <span x-show="state === 'ready'">Your IP address is <span x-text="ip"></span></span>
         </p>
 
-        <div class="mt-7 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
-            <button type="button" :disabled="state === 'loading'" @click="state === 'failed' ? load() : copy()"
-                    x-text="state === 'failed' ? 'Try again' : (copied || 'Copy address')"
-                    class="min-w-40 cursor-pointer rounded-md bg-brand px-6 py-3 text-base font-semibold text-white transition duration-200 hover:bg-ink active:scale-97 disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">Copy address</button>
-            <p x-text="note" class="max-w-md text-base text-balance text-ink/70">Looking it up…</p>
+        <div x-cloak x-show="state === 'failed'" class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <button type="button" @click="load()"
+                    class="min-w-40 cursor-pointer rounded-md bg-brand px-6 py-3 text-base font-semibold text-white transition duration-200 hover:bg-ink active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">Try again</button>
+            <p class="max-w-md text-base text-balance text-ink/70">The lookup at ipify.org did not answer. Check your connection, or allow it in your ad blocker.</p>
         </div>
     </main>
 </div>
@@ -121,7 +120,7 @@
         const LINES = innerWidth < 640 ? 22 : 34;
 
         // Drawing state stays outside Alpine's reactivity: it changes on every frame.
-        let ctx, width = 0, height = 0, ribbons = [], ripples = [], born = 0, copyTimer;
+        let ctx, width = 0, height = 0, ribbons = [], ripples = [], born = 0;
         const eased = { x: 0, y: 0, pull: 0 };
 
         return {
@@ -132,16 +131,9 @@
             groups: [],
             rolled: false,
             active: null,
-            copied: '',
             mouse: { x: 0, y: 0, on: false },
 
             get base() { return this.version === 4 ? 10 : 16; },
-            get note() {
-                if (this.state === 'loading') return 'Looking it up…';
-                if (this.state === 'failed') return 'The lookup at ipify.org did not answer. Check your connection, or allow it in your ad blocker.';
-                return 'Every number in it shapes one ribbon, so yours are your own.';
-            },
-
             init() {
                 this.setGroups();
                 ctx = this.$refs.canvas.getContext('2d');
@@ -168,7 +160,7 @@
             show(version) {
                 const ip = this.found[version];
                 if (!ip || ip === this.ip) return;
-                Object.assign(this, { version, ip, state: 'ready', rolled: false, active: null, copied: '' });
+                Object.assign(this, { version, ip, state: 'ready', rolled: false, active: null });
                 this.setGroups();
                 this.weave();
                 // Let the reels render at zero first, then roll them.
@@ -194,19 +186,6 @@
             reel({ char, order }) {
                 const row = this.rolled ? this.base + parseInt(char, this.base) : 0;
                 return `transform: translateY(${-row * 1.15}em); transition-delay: ${order * (this.version === 4 ? 70 : 25)}ms`;
-            },
-
-            async copy() {
-                clearTimeout(copyTimer);
-                try {
-                    await navigator.clipboard.writeText(this.ip);
-                    this.copied = 'Copied';
-                } catch {
-                    // No clipboard access (for example over http): select it for a manual copy.
-                    getSelection().selectAllChildren(this.$refs.plain);
-                    this.copied = 'Selected';
-                }
-                copyTimer = setTimeout(() => { this.copied = ''; }, 1800);
             },
 
             /* ---------- ribbons ---------- */
